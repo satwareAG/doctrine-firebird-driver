@@ -6,6 +6,7 @@ namespace Satag\DoctrineFirebirdDriver\Test\Unit\DBAL;
 
 use Doctrine\DBAL\Types\Type;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\DBAL\Types\TypeProvider;
 use PHPUnit\Framework\TestCase;
 use Satag\DoctrineFirebirdDriver\DBAL\FirebirdBooleanType;
 use Satag\DoctrineFirebirdDriver\DBAL\FirebirdTypeProvider;
@@ -19,6 +20,15 @@ use Satag\DoctrineFirebirdDriver\DBAL\FirebirdTypeProvider;
  */
 final class FirebirdTypeProviderTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        if (! interface_exists(TypeProvider::class)) {
+            // dbal < 4.6 has no type-provider seam (specs/005 delta 2026-12-29):
+            // the decorator is never loaded there.
+            self::markTestSkipped('dbal >= 4.6 only: TypeProvider interface absent.');
+        }
+    }
+
     public function testGetBooleanReturnsFirebirdBooleanType(): void
     {
         $provider = new FirebirdTypeProvider(Type::getTypeRegistry());
