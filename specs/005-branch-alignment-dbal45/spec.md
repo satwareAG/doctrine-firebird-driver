@@ -227,3 +227,8 @@ schedule red since 2026-12-07; php-firebird Doctrine Downstream red since
 guidance (downstream consumers' own CI), the 5.0 readiness review, and any
 constraint change (none needed - 4.6.0 was already in range).
 
+**Analysis note**: phpstan/psalm analyze the 4.6-only `FirebirdTypeProvider`
+against the vendor-resolved dbal; a <4.6 vendor tree (floor pin) cannot load
+the interface and analysis is undefined there. CI's Code Quality job resolves
+dbal via `composer update` (latest in range = 4.6.x), so the gate is defined;
+the floor leg runs the test suite only (decorator tests skip below 4.6).
