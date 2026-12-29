@@ -23,6 +23,7 @@ use Doctrine\DBAL\Types\BinaryType;
 use Doctrine\DBAL\Types\BooleanType;
 use Doctrine\DBAL\Types\PhpIntegerMappingType;
 use Doctrine\DBAL\Types\Type;
+use Doctrine\DBAL\Types\TypeProvider;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Deprecations\Deprecation;
 use InvalidArgumentException;
@@ -30,6 +31,7 @@ use Override;
 use RuntimeException;
 use Satag\DoctrineFirebirdDriver\Compat\ColumnCompat;
 use Satag\DoctrineFirebirdDriver\DBAL\FirebirdBooleanType;
+use Satag\DoctrineFirebirdDriver\DBAL\FirebirdTypeProvider;
 use Satag\DoctrineFirebirdDriver\Driver\Firebird\Exception as DriverException;
 use Satag\DoctrineFirebirdDriver\Platforms\Firebird\FirebirdMetadataProvider;
 use Satag\DoctrineFirebirdDriver\Platforms\Keywords\FirebirdKeywords;
@@ -47,6 +49,7 @@ use function end;
 use function explode;
 use function floor;
 use function implode;
+use function interface_exists;
 use function is_array;
 use function is_bool;
 use function is_numeric;
@@ -69,7 +72,15 @@ class FirebirdPlatform extends AbstractPlatform
      * Firebird 2.5 has no native Boolean Type
      */
     protected bool $hasNativeBooleanType = false;
-    private string $charTrue             = 'Y';
+    /**
+     * The decorated provider injected by the Connection (dbal >= 4.6 only; null otherwise).
+     *
+     * Kept for platform-internal type resolution via {@see ColumnCompat} without the
+     * deprecated `Type::getType()` static.
+     */
+    protected TypeProvider|null $firebirdTypeProvider = null;
+
+    private string $charTrue = 'Y';
 
     private string $charFalse = 'N';
 
@@ -89,7 +100,30 @@ class FirebirdPlatform extends AbstractPlatform
 
         parent::__construct($this->configuration->getUnquotedIdentifierFolding());
 
-        Type::overrideType('boolean', FirebirdBooleanType::class);
+        if (! interface_exists(TypeProvider::class)) {
+            // dbal < 4.6: global registry override is the only registration path.
+            // @phpstan-ignore staticMethod.deprecated (4.6+ branch above never reaches this line)
+            Type::overrideType('boolean', FirebirdBooleanType::class);
+        }
+
+        // dbal >= 4.6: overrideType is deprecated (dbal#7342). The mapping is guaranteed
+        // per-connection by {@see setTypeProvider()} decorating whatever provider the
+        // Connection injects. Standalone platforms resolve via the (stock) registry.
+    }
+
+    /**
+     * Guarantees the Firebird boolean mapping in whatever provider the Connection injects
+     * (dbal >= 4.6 only; dbal 4.4/4.5 have no injection point and never call this).
+     *
+     * No `#[Override]`: on the dbal 4.4 floor the parent lacks this method and the
+     * attribute would be a load-time error.
+     */
+    public function setTypeProvider(TypeProvider $typeProvider): void
+    {
+        $decorated                  = new FirebirdTypeProvider($typeProvider);
+        $this->firebirdTypeProvider = $decorated;
+
+        parent::setTypeProvider($decorated);
     }
 
     public function setCharTrue(string $char): FirebirdPlatform
@@ -679,7 +713,7 @@ class FirebirdPlatform extends AbstractPlatform
                 || $columnDiff->hasScaleChanged()
                 || $columnDiff->hasFixedChanged()
             ) {
-                $type                              = ColumnCompat::type($newColumn);
+                $type                              = ColumnCompat::type($newColumn, $this->firebirdTypeProvider);
                 $columnDefinition                  = $newColumn->toArray();
                 $columnDefinition['autoincrement'] = false;
 
@@ -740,7 +774,7 @@ class FirebirdPlatform extends AbstractPlatform
             }
 
             $query = 'ALTER ' . $oldColumnName . ' TYPE '
-                . ColumnCompat::type($newColumn)->getSQLDeclaration($newColumn->toArray(), $this);
+                . ColumnCompat::type($newColumn, $this->firebirdTypeProvider)->getSQLDeclaration($newColumn->toArray(), $this);
             $sql[] = 'ALTER TABLE ' . $tableNameSQL . ' ' . $query;
         }
 
@@ -901,7 +935,7 @@ class FirebirdPlatform extends AbstractPlatform
     {
         if (! $this->hasNativeBooleanType) {
             foreach ($table->getColumns() as $column) {
-                if (! (ColumnCompat::type($column) instanceof BooleanType)) {
+                if (! (ColumnCompat::type($column, $this->firebirdTypeProvider) instanceof BooleanType)) {
                     continue;
                 }
 
@@ -911,7 +945,7 @@ class FirebirdPlatform extends AbstractPlatform
                     continue;
                 }
 
-                $column->setType(Type::getType(Types::STRING));
+                ColumnCompat::setName($column, Types::STRING);
                 $column->setLength(1);
             }
         }
@@ -1566,7 +1600,7 @@ SQL
             'char'          => Types::STRING,
             'double'        => Types::FLOAT,
             'decimal'       => Types::DECIMAL,
-            'date'          => Types::DATE_MUTABLE,
+            'date'          => 'date', // Types::DATE_MUTABLE value; constant deprecated dbal 4.6
             'float'         => Types::SMALLFLOAT,
             'int'           => Types::INTEGER,
             'integer'       => Types::INTEGER,
@@ -1579,10 +1613,10 @@ SQL
             'serial'        => Types::INTEGER,
             'tinyint'       => TYPES::SMALLINT,
             'text'          => Types::STRING, // Yes, really. 'char' is internally called text.
-            'time'          => Types::TIME_MUTABLE,
+            'time'          => 'time', // Types::TIME_MUTABLE value; constant deprecated dbal 4.6
             'real'          => Types::SMALLFLOAT,
             'short'         => TYPES::SMALLINT,
-            'timestamp'     => Types::DATETIME_MUTABLE,
+            'timestamp'     => 'datetime', // Types::DATETIME_MUTABLE value; constant deprecated dbal 4.6
             'varchar'       => Types::STRING,
             'varying'       => Types::STRING,
         ];

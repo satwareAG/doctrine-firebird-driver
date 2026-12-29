@@ -45,10 +45,6 @@ parameters:
         # guarded by method_exists or runs only under the version where the API
         # is current. To be removed when support for DBAL 4.4 is dropped.
         -
-            message: '#Call to deprecated method getType\(\) of class Doctrine\\DBAL\\Schema\\Column#'
-            paths:
-                - src/Compat/ColumnCompat.php
-        -
             message: '#Call to deprecated method set(Comment|Default|Length|PlatformOptions|Type)\(\) of class Doctrine\\DBAL\\Schema\\Column#'
             paths:
                 - src/Platforms/

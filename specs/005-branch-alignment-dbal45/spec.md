@@ -189,3 +189,46 @@ Conformity notes: composer constraint stays `^4.4 || ^4.5` (no branch-alias in
 composer.json - only `dev-4.4.x` -> `dev-4.5.x` changes for dev installs,
 S1); consumer tag constraint `^4.6.2` unaffected; `3.10.x`/`3.18.x` untouched;
 no dev branches created (S4 must-reject honored).
+
+## Delta 2026-12-29: DBAL 4.6 type-provider boundary (#290)
+
+**Trigger**: dbal 4.6.0 (2026-11-14) deprecates `Type::overrideType` (dbal#7342),
+`Type::getType`, `Column::getType`, and the `Types::*_MUTABLE` constants. This
+repo's composer constraint (`^4.4 || ^4.5`, semantically `>=4.4 <5.0`) already
+resolves 4.6.0, so CI and downstream lanes run the deprecated APIs (own CI
+schedule red since 2026-12-07; php-firebird Doctrine Downstream red since
+2026-11-15).
+
+**Contract**:
+
+1. dbal >= 4.6 (feature-detected via the `TypeProvider` interface; never
+   version numbers): `FirebirdPlatform` no longer calls the deprecated static
+   `Type::overrideType` in its constructor. The Firebird boolean mapping is
+   guaranteed per-connection instead: the platform decorates whichever
+   `TypeProvider` the Connection injects (`AbstractPlatform::setTypeProvider`)
+   with `FirebirdTypeProvider` (resolves `boolean` to `FirebirdBooleanType`,
+   delegates everything else).
+2. dbal < 4.6: behavior unchanged (constructor override + global registry).
+   The `setTypeProvider` override is dormant there (dbal 4.4/4.5 have no
+   injection point) and must not carry `#[Override]` (would be a load-time
+   error on the 4.4 floor where the parent lacks the method).
+3. Platform-internal type resolution moves off deprecated statics: column type
+   instances come from `new StringType()` (stateless type, equivalent to the
+   registry singleton) and `ColumnCompat::type()` accepts an optional provider
+   (platforms pass the decorated provider stashed at injection time; static
+   contexts fall back to the registry path, suppression documented inline).
+4. `doctrineTypeMapping` values switch from deprecated `Types::*_MUTABLE`
+   constants to their literal name strings (identical values: `'date'`,
+   `'time'`, `'timestamp'`, `'datetimetz'`, `'time with time zone'`); no
+   semantic change (the IMMUTABLE variants are different type names, not
+   replacements).
+
+**Explicitly out of scope**: consumer-side `Configuration::setTypeProvider()`
+guidance (downstream consumers' own CI), the 5.0 readiness review, and any
+constraint change (none needed - 4.6.0 was already in range).
+
+**Analysis note**: phpstan/psalm analyze the 4.6-only `FirebirdTypeProvider`
+against the vendor-resolved dbal; a <4.6 vendor tree (floor pin) cannot load
+the interface and analysis is undefined there. CI's Code Quality job resolves
+dbal via `composer update` (latest in range = 4.6.x), so the gate is defined;
+the floor leg runs the test suite only (decorator tests skip below 4.6).

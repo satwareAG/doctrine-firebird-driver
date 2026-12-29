@@ -79,8 +79,8 @@ class Firebird4Platform extends Firebird3Platform
     {
         parent::initializeDoctrineTypeMappings();
 
-        $this->doctrineTypeMapping['timestamp with time zone'] = Types::DATETIMETZ_MUTABLE;
-        $this->doctrineTypeMapping['time with time zone']      = Types::TIME_MUTABLE;
+        $this->doctrineTypeMapping['timestamp with time zone'] = 'datetimetz'; // Types::DATETIMETZ_MUTABLE value; constant deprecated dbal 4.6
+        $this->doctrineTypeMapping['time with time zone']      = 'time'; // Types::TIME_MUTABLE value; constant deprecated dbal 4.6
 
         // Firebird 4.0+ high-precision numeric types
         $this->doctrineTypeMapping['int128']       = Types::BIGINT;
