@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Satag\DoctrineFirebirdDriver\DBAL;
 
 use Doctrine\DBAL\Types\Type;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\DBAL\Types\TypeProvider;
+use Doctrine\DBAL\Types\Types;
 use Generator;
 use IteratorAggregate;
 use Traversable;
@@ -24,6 +24,8 @@ use Traversable;
  *
  * Referenced only under the `interface_exists(TypeProvider::class)` guard
  * (never loaded on the dbal 4.4/4.5 floor).
+ *
+ * @implements IteratorAggregate<string, Type>
  */
 final class FirebirdTypeProvider implements TypeProvider, IteratorAggregate
 {
@@ -51,6 +53,7 @@ final class FirebirdTypeProvider implements TypeProvider, IteratorAggregate
         return $this->wrapped->has($name);
     }
 
+    /** @return Generator<string, Type> */
     public function getIterator(): Traversable
     {
         foreach ($this->wrapped as $typeName => $type) {

@@ -78,7 +78,7 @@ class Firebird3Platform extends FirebirdPlatform
                 || $columnDiff->hasScaleChanged()
                 || $columnDiff->hasFixedChanged()
             ) {
-                $type                              = ColumnCompat::type($newColumn);
+                $type                              = ColumnCompat::type($newColumn, $this->firebirdTypeProvider);
                 $columnDefinition                  = $newColumn->toArray();
                 $columnDefinition['autoincrement'] = false;
 
@@ -143,7 +143,7 @@ class Firebird3Platform extends FirebirdPlatform
             }
 
             $query = 'ALTER ' . $oldColumnName . ' TYPE '
-                . ColumnCompat::type($newColumn)->getSQLDeclaration($newColumn->toArray(), $this);
+                . ColumnCompat::type($newColumn, $this->firebirdTypeProvider)->getSQLDeclaration($newColumn->toArray(), $this);
             $sql[] = 'ALTER TABLE ' . $tableNameSQL . ' ' . $query;
         }
 
